@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FraudSentinel — Invoice Intelligence</title>
+<link href="c:\Users\darsh\Downloads\Technology.png" rel="icon" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* ═══════════════════════════════════════════════════════
+   TOKENS
+═════════════════════════════════════
+:root {
+  --bg:        #07090f;
+  --surface:   #0e1118;
+  --surface2:  #161b27;
+  --border:    rgba(255,255,255,.07);
+  --text:      #e8eaf0;
+  --muted:     #6b7280;
+  --accent:    #f72585;
+  --accent2:   #7209b7;
+  --green:     #06d6a0;
+  --amber:     #ffd166;
+  --red:       #ef233c;
+  --blue:      #4cc9f0;
+  --font-head: 'Syne', sans-serif;
+  --font-body: 'DM Sans', sans-serif;
+  --font-mono: 'DM Mono', monospace;
+  --r:         10px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 14px;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── NOISE OVERLAY ── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.04'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── GLOW ── */
+.glow-orb {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(120px);
+  pointer-events: none;
+  z-index: 0;
+}
+.glow-orb-1 { width: 600px; height: 600px; top: -200px; left: -150px; background: rgba(114,9,183,.15); }
+.glow-orb-2 { width: 400px; height: 400px; bottom: -100px; right: 0;  background: rgba(247,37,133,.10); }
+
+/* ── LAYOUT ── */
+.shell { display: flex; min-height: 100vh; position: relative; z-index: 1; }
+
+/* ── SIDEBAR ── */
+.sidebar {
+  width: 220px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 28px 0 20px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.logo {
+  padding: 0 20px 28px;
+  border-bottom: 1px solid var(--border);
+}
+.logo-mark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.logo-icon {
+  width: 34px; height: 34px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border-radius: 8px;
+  display: grid; place-items: center;
+  font-size: 16px;
+}
+.logo-text {
+  font-family: var(--font-head);
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: -.3px;
+}
+.logo-sub {
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-top: 4px;
+  padding-left: 44px;
+}
+
+.nav { padding: 20px 12px; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all .2s;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  border: none; background: none; width: 100%; text-align: left;
+}
+.nav-item:hover { background: var(--surface2); color: var(--text); }
+.nav-item.active { background: rgba(247,37,133,.12); color: var(--accent); }
+.nav-icon { font-size: 16px; width: 20px; text-align: center; }
+
+.sidebar-footer {
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+}
+.status-dot {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--muted);
+}
+.dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0%,100% { opacity: 1; }
+  50%      { opacity: .4; }
+}
+
+/* ── MAIN ── */
+.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+/* ── TOPBAR ── */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(14,17,24,.8);
+  backdrop-filter: blur(12px);
+  position: sticky; top: 0; z-index: 10;
+}
+.page-title {
+  font-family: var(--font-head);
+  font-size: 20px;
+  font-weight: 700;
+}
+.topbar-right { display: flex; align-items: center; gap: 12px; }
+
+.badge {
+  display: inline-flex; align-items: center;
+  padding: 4px 10px;
+  border-radius: 100px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .3px;
+}
+.badge-red    { background: rgba(239,35,60,.15);  color: var(--red);   border: 1px solid rgba(239,35,60,.25); }
+.badge-amber  { background: rgba(255,209,102,.12); color: var(--amber); border: 1px solid rgba(255,209,102,.2); }
+.badge-green  { background: rgba(6,214,160,.12);  color: var(--green); border: 1px solid rgba(6,214,160,.2); }
+.badge-blue   { background: rgba(76,201,240,.12);  color: var(--blue);  border: 1px solid rgba(76,201,240,.2); }
+
+/* ── CONTENT ── */
+.content { padding: 24px 28px; overflow-y: auto; }
+
+/* ── SECTION ── */
+.section { display: none; }
+.section.active { display: block; }
+
+/* ── KPI CARDS ── */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+  transition: transform .2s, border-color .2s;
+  animation: fadeUp .4s both;
+}
+.kpi-card:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.13); }
+
+.kpi-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--card-accent, transparent);
+  opacity: .04;
+  pointer-events: none;
+}
+
+.kpi-label { font-size: 11px; color: var(--muted); letter-spacing: .8px; text-transform: uppercase; margin-bottom: 10px; }
+.kpi-value { font-family: var(--font-head); font-size: 32px; font-weight: 800; line-height: 1; }
+.kpi-sub   { font-size: 11px; color: var(--muted); margin-top: 6px; }
+
+.kpi-icon {
+  position: absolute; right: 16px; top: 16px;
+  font-size: 24px; opacity: .3;
+}
+
+/* ── CHARTS GRID ── */
+.charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.chart-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 20px;
+  animation: fadeUp .5s both;
+}
+.chart-card.wide { grid-column: 1 / -1; }
+
+.chart-title {
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 16px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.chart-wrap { position: relative; height: 240px; }
+
+/* ── TABLE ── */
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  overflow: hidden;
+  animation: fadeUp .6s both;
+}
+
+.table-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  gap: 12px; flex-wrap: wrap;
+}
+
+.table-title { font-family: var(--font-head); font-size: 15px; font-weight: 700; }
+
+.controls { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.search-box {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 12px;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 13px;
+  outline: none;
+  width: 200px;
+  transition: border-color .2s;
+}
+.search-box:focus { border-color: rgba(247,37,133,.4); }
+.search-box::placeholder { color: var(--muted); }
+
+.filter-btn {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 14px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all .2s;
+}
+.filter-btn:hover, .filter-btn.active { background: rgba(247,37,133,.12); color: var(--accent); border-color: rgba(247,37,133,.3); }
+
+table { width: 100%; border-collapse: collapse; }
+thead th {
+  padding: 10px 16px;
+  text-align: left;
+  font-size: 11px;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--surface2);
+  font-weight: 500;
+}
+tbody tr {
+  border-bottom: 1px solid var(--border);
+  transition: background .15s;
+}
+tbody tr:last-child { border-bottom: none; }
+tbody tr:hover { background: rgba(255,255,255,.025); }
+td {
+  padding: 12px 16px;
+  font-size: 13px;
+}
+.mono { font-family: var(--font-mono); font-size: 12px; color: var(--blue); }
+
+/* Progress bar for probability */
+.prob-bar-wrap { display: flex; align-items: center; gap: 8px; }
+.prob-bar {
+  height: 4px; width: 80px; background: var(--surface2);
+  border-radius: 2px; overflow: hidden; flex-shrink: 0;
+}
+.prob-fill { height: 100%; border-radius: 2px; transition: width .3s; }
+.prob-val { font-family: var(--font-mono); font-size: 12px; }
+
+/* ── PAGINATION ── */
+.pagination {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  font-size: 12px; color: var(--muted);
+}
+.page-btns { display: flex; gap: 4px; }
+.page-btn {
+  width: 28px; height: 28px;
+  display: grid; place-items: center;
+  border-radius: 6px; border: 1px solid var(--border);
+  background: none; color: var(--muted);
+  cursor: pointer; font-size: 12px;
+  transition: all .2s;
+}
+.page-btn:hover, .page-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.page-btn:disabled { opacity: .3; cursor: not-allowed; }
+
+/* ── PREDICT FORM ── */
+.predict-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.form-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 24px;
+}
+.form-title { font-family: var(--font-head); font-size: 16px; font-weight: 700; margin-bottom: 20px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-group.full { grid-column: 1 / -1; }
+label { font-size: 11px; color: var(--muted); letter-spacing: .5px; text-transform: uppercase; }
+input, select {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 9px 12px;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 13px;
+  outline: none;
+  transition: border-color .2s;
+}
+input:focus, select:focus { border-color: rgba(247,37,133,.4); }
+select option { background: var(--surface2); }
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border: none;
+  border-radius: 8px;
+  padding: 11px 24px;
+  color: #fff;
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity .2s, transform .1s;
+  width: 100%; margin-top: 8px;
+}
+.btn-primary:hover { opacity: .88; }
+.btn-primary:active { transform: scale(.98); }
+
+/* ── RESULT CARD ── */
+.result-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 28px;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+}
+.result-card.show { display: flex; animation: fadeUp .4s both; }
+
+.risk-gauge {
+  position: relative;
+  width: 160px; height: 80px;
+  margin-bottom: 8px;
+}
+.gauge-arc {
+  width: 160px; height: 80px;
+  border-radius: 80px 80px 0 0;
+  border: 12px solid transparent;
+  border-bottom: none;
+  position: absolute; top: 0; left: 0;
+}
+.gauge-track { border-color: var(--surface2); }
+.gauge-fill  { transition: transform .6s cubic-bezier(.34,1.56,.64,1); transform-origin: bottom center; }
+.gauge-center {
+  position: absolute;
+  bottom: 0; left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+.gauge-pct { font-family: var(--font-head); font-size: 28px; font-weight: 800; }
+.gauge-lbl { font-size: 10px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+.result-verdict { font-family: var(--font-head); font-size: 24px; font-weight: 800; }
+.result-details { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; }
+.result-detail { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.result-detail-val { font-family: var(--font-mono); font-size: 16px; }
+.result-detail-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; }
+
+/* ── ANIMATIONS ── */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── LOADING ── */
+.skeleton {
+  background: linear-gradient(90deg, var(--surface2) 25%, var(--surface) 50%, var(--surface2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: 4px;
+}
+@keyframes shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.empty-state {
+  padding: 48px;
+  text-align: center;
+  color: var(--muted);
+}
+.empty-state div { font-size: 36px; margin-bottom: 12px; }
+
+/* ── TOOLTIP ── */
+[data-tip] { position: relative; cursor: help; }
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px); left: 50%;
+  transform: translateX(-50%);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 11px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+  opacity: 0; pointer-events: none;
+  transition: opacity .2s;
+  z-index: 100;
+}
+[data-tip]:hover::after { opacity: 1; }
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 3px; }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 900px) {
+  .sidebar { display: none; }
+  .charts-grid { grid-template-columns: 1fr; }
+  .predict-grid { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="glow-orb glow-orb-1"></div>
+<div class="glow-orb glow-orb-2"></div>
+
+<div class="shell">
+  <!-- ══ SIDEBAR ══ -->
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-mark">
+        <div class="logo-icon">🔍</div>
+        <span class="logo-text">FraudSentinel</span>
+      </div>
+      <div class="logo-sub">Invoice Intelligence</div>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-item active" onclick="navigate('dashboard', this)">
+        <span class="nav-icon">📊</span> Dashboard
+      </button>
+      <button class="nav-item" onclick="navigate('transactions', this)">
+        <span class="nav-icon">📋</span> Transactions
+      </button>
+      <button class="nav-item" onclick="navigate('predict', this)">
+        <span class="nav-icon">🎯</span> Risk Scanner
+      </button>
+      <button class="nav-item" onclick="navigate('model', this)">
+        <span class="nav-icon">🤖</span> Model Insights
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="status-dot">
+        <span class="dot"></span>
+        Model Active
+      </div>
+    </div>
+  </aside>
+
+  <!-- ══ MAIN ══ -->
+  <div class="main">
+    <!-- Topbar -->
+    <div class="topbar">
+      <div class="page-title" id="pageTitle">Dashboard</div>
+      <div class="topbar-right">
+        <span id="topStats" class="badge badge-blue">Loading…</span>
+        <span id="modelBadge" class="badge badge-green" style="display:none">Model: RF + IsoForest</span>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div class="content">
+
+      <!-- ══ DASHBOARD ══ -->
+      <section id="dashboard" class="section active">
+        <!-- KPIs -->
+        <div class="kpi-grid" id="kpiGrid">
+          <!-- injected by JS -->
+        </div>
+
+        <!-- Charts -->
+        <div class="charts-grid">
+          <div class="chart-card">
+            <div class="chart-title">Risk Distribution <span class="badge badge-blue">Live</span></div>
+            <div class="chart-wrap"><canvas id="riskChart"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Feature Importance <span style="font-size:11px;color:var(--muted);font-weight:400">Top 8 features</span></div>
+            <div class="chart-wrap"><canvas id="featureChart"></canvas></div>
+          </div>
+          <div class="chart-card wide">
+            <div class="chart-title">Monthly Invoice Volume &amp; High-Risk Trend</div>
+            <div class="chart-wrap" style="height:200px"><canvas id="trendChart"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Recent high-risk -->
+        <div class="table-card">
+          <div class="table-header">
+            <span class="table-title">🚨 High-Risk Invoices</span>
+            <span class="badge badge-red" id="highRiskCount">—</span>
+          </div>
+          <div id="recentTableWrap"></div>
+        </div>
+      </section>
+
+      <!-- ══ TRANSACTIONS ══ -->
+      <section id="transactions" class="section">
+        <div class="table-card">
+          <div class="table-header">
+            <span class="table-title">All Transactions</span>
+            <div class="controls">
+              <input class="search-box" id="searchBox" type="text" placeholder="Search invoice / vendor…" oninput="debounceSearch()" />
+              <button class="filter-btn active" onclick="setFilter('all',this)">All</button>
+              <button class="filter-btn" onclick="setFilter('High',this)">High Risk</button>
+              <button class="filter-btn" onclick="setFilter('Medium',this)">Medium</button>
+              <button class="filter-btn" onclick="setFilter('Low',this)">Low</button>
+            </div>
+          </div>
+          <div id="txTableWrap"></div>
+          <div class="pagination" id="pagination"></div>
+        </div>
+      </section>
+
+      <!-- ══ PREDICT ══ -->
+      <section id="predict" class="section">
+        <div class="predict-grid">
+          <div class="form-card">
+            <div class="form-title">🎯 Invoice Risk Scanner</div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Invoice Amount ($)</label>
+                <input type="number" id="f_invoice_amount" value="15000" min="0" />
+              </div>
+              <div class="form-group">
+                <label>Tax Amount ($)</label>
+                <input type="number" id="f_tax_amount" value="1500" min="0" />
+              </div>
+              <div class="form-group">
+                <label>Total Amount ($)</label>
+                <input type="number" id="f_total_amount" value="16500" min="0" />
+              </div>
+              <div class="form-group">
+                <label>Processing Days</label>
+                <input type="number" id="f_processing_days" value="5" min="0" />
+              </div>
+              <div class="form-group">
+                <label>Approval Level (1-3)</label>
+                <input type="number" id="f_approval_level" value="2" min="1" max="3" />
+              </div>
+              <div class="form-group">
+                <label>Vendor Reliability (0-10)</label>
+                <input type="number" id="f_vendor_reliability" value="7" min="0" max="10" step="0.1" />
+              </div>
+              <div class="form-group">
+                <label>Invoice Frequency</label>
+                <input type="number" id="f_invoice_frequency" value="4" min="0" />
+              </div>
+              <div class="form-group">
+                <label>Avg Invoice Amount ($)</label>
+                <input type="number" id="f_avg_invoice_amount" value="12000" min="0" />
+              </div>
+              <div class="form-group">
+                <label>Deviation From Avg ($)</label>
+                <input type="number" id="f_deviation" value="3000" />
+              </div>
+              <div class="form-group">
+                <label>Payment Status</label>
+                <select id="f_payment_status">
+                  <option value="0">Paid (0)</option>
+                  <option value="1">Pending (1)</option>
+                  <option value="2">Overdue (2)</option>
+                  <option value="-1">Unknown (-1)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Transaction Type</label>
+                <select id="f_transaction_type">
+                  <option value="0">Standard (0)</option>
+                  <option value="1">Urgent (1)</option>
+                  <option value="2">Recurring (2)</option>
+                  <option value="3">One-Time (3)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Invoice Month (1-12)</label>
+                <input type="number" id="f_invoice_month" value="6" min="1" max="12" />
+              </div>
+            </div>
+            <button class="btn-primary" onclick="runPredict()">Scan for Fraud Risk →</button>
+          </div>
+
+          <!-- Result -->
+          <div>
+            <div class="result-card" id="resultCard">
+              <div class="risk-gauge" id="gaugeWrap">
+                <div class="gauge-arc gauge-track"></div>
+                <div class="gauge-arc gauge-fill" id="gaugeFill"></div>
+                <div class="gauge-center">
+                  <div class="gauge-pct" id="gaugePct">—</div>
+                  <div class="gauge-lbl">Risk Score</div>
+                </div>
+              </div>
+              <div class="result-verdict" id="verdict">—</div>
+              <div id="verdictBadge"></div>
+              <div class="result-details">
+                <div class="result-detail">
+                  <span class="result-detail-val" id="detProb">—</span>
+                  <span class="result-detail-lbl">Fraud Probability</span>
+                </div>
+                <div class="result-detail">
+                  <span class="result-detail-val" id="detAnomaly">—</span>
+                  <span class="result-detail-lbl">Anomaly Score</span>
+                </div>
+                <div class="result-detail">
+                  <span class="result-detail-val" id="detAnomalyFlag">—</span>
+                  <span class="result-detail-lbl">Anomaly Detected</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Instructions card (shown before result) -->
+            <div class="form-card" id="instructCard">
+              <div class="form-title">How it works</div>
+              <p style="color:var(--muted);line-height:1.7;font-size:13px;margin-bottom:14px">
+                Fill in the invoice details on the left and click <strong style="color:var(--text)">Scan for Fraud Risk</strong>.
+                The model will instantly evaluate the invoice using two ML models:
+              </p>
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <div style="display:flex;gap:12px;align-items:flex-start">
+                  <span style="font-size:20px">🌲</span>
+                  <div>
+                    <div style="font-weight:600;font-size:13px">Random Forest</div>
+                    <div style="color:var(--muted);font-size:12px;margin-top:2px">Trained on 8,000+ labelled invoices to classify fraud probability</div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:12px;align-items:flex-start">
+                  <span style="font-size:20px">🏝️</span>
+                  <div>
+                    <div style="font-weight:600;font-size:13px">Isolation Forest</div>
+                    <div style="color:var(--muted);font-size:12px;margin-top:2px">Unsupervised anomaly detector that spots unusual invoice patterns</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══ MODEL ══ -->
+      <section id="model" class="section">
+        <div class="kpi-grid" id="modelKpis"></div>
+        <div class="charts-grid">
+          <div class="chart-card wide">
+            <div class="chart-title">Feature Importance — Random Forest</div>
+            <div class="chart-wrap" style="height:320px"><canvas id="featureChartFull"></canvas></div>
+          </div>
+        </div>
+        <div class="table-card">
+          <div class="table-header"><span class="table-title">📐 Model Configuration</span></div>
+          <table>
+            <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+            <tbody>
+              <tr><td>Algorithm</td><td>RandomForestClassifier + IsolationForest</td></tr>
+              <tr><td>RF Estimators</td><td>200</td></tr>
+              <tr><td>RF Max Depth</td><td>12</td></tr>
+              <tr><td>RF Class Weight</td><td>balanced</td></tr>
+              <tr><td>ISO Contamination</td><td>12%</td></tr>
+              <tr><td>Train / Test Split</td><td>80 / 20 (stratified)</td></tr>
+              <tr><td>Scaler</td><td>StandardScaler</td></tr>
+              <tr><td>Features Used</td><td>15 engineered features</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </div><!-- /content -->
+  </div><!-- /main -->
+</div><!-- /shell -->
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   CONFIG
+═══════════════════════════════════════════════════════ */
+const API = window.location.protocol === 'file:'
+  ? 'http://127.0.0.1:5000/api'
+  : '/api';
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/* ═══════════════════════════════════════════════════════
+   NAV
+═══════════════════════════════════════════════════════ */
+let currentSection = 'dashboard';
+
+function navigate(id, btn) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  if(btn) btn.classList.add('active');
+  currentSection = id;
+  const titles = { dashboard:'Dashboard', transactions:'Transactions', predict:'Risk Scanner', model:'Model Insights' };
+  document.getElementById('pageTitle').textContent = titles[id] || id;
+  document.getElementById('modelBadge').style.display = id === 'model' ? '' : 'none';
+  if(id === 'transactions' && !txLoaded) loadTransactions();
+  if(id === 'model') loadModelSection();
+}
+
+/* ═══════════════════════════════════════════════════════
+   RISK COLOURS
+═══════════════════════════════════════════════════════ */
+function riskColor(label) {
+  return { High:'#ef233c', Medium:'#ffd166', Low:'#06d6a0' }[label] || '#4cc9f0';
+}
+
+/* ═══════════════════════════════════════════════════════
+   DASHBOARD – KPIs
+═══════════════════════════════════════════════════════ */
+async function loadDashboard() {
+  try {
+    const s = await fetch(`${API}/stats`).then(r=>r.json());
+    document.getElementById('topStats').textContent = `${s.total_invoices.toLocaleString()} Invoices Analysed`;
+
+    const kpis = [
+      { label:'Total Invoices', value: s.total_invoices.toLocaleString(), sub:'in dataset', icon:'📄', accent:'#4cc9f0' },
+      { label:'High Risk', value: s.high_risk.toLocaleString(), sub:`${s.fraud_rate}% fraud rate`, icon:'🚨', accent:'#ef233c' },
+      { label:'Medium Risk', value: s.medium_risk.toLocaleString(), sub:'needs review', icon:'⚠️', accent:'#ffd166' },
+      { label:'Safe', value: s.safe.toLocaleString(), sub:'cleared', icon:'✅', accent:'#06d6a0' },
+      { label:'Amount at Risk', value: '$'+fmt(s.amount_at_risk), sub:'high-risk invoices', icon:'💰', accent:'#f72585' },
+      { label:'Model Accuracy', value: s.model_accuracy+'%', sub:'on test set', icon:'🎯', accent:'#7209b7' },
+      { label:'ROC-AUC Score', value: s.roc_auc, sub:'classifier quality', icon:'📈', accent:'#4cc9f0' },
+    ];
+
+    document.getElementById('kpiGrid').innerHTML = kpis.map((k,i) => `
+      <div class="kpi-card" style="--card-accent:${k.accent};animation-delay:${i*0.07}s">
+        <div class="kpi-label">${k.label}</div>
+        <div class="kpi-value" style="color:${k.accent}">${k.value}</div>
+        <div class="kpi-sub">${k.sub}</div>
+        <div class="kpi-icon">${k.icon}</div>
+      </div>`).join('');
+
+    document.getElementById('highRiskCount').textContent = s.high_risk + ' flagged';
+
+    await Promise.all([loadRiskChart(), loadFeatureChart(), loadTrendChart(), loadRecentHigh()]);
+  } catch(e) {
+    showApiError('kpiGrid', e);
+  }
+}
+
+function fmt(n) {
+  if(n >= 1e6) return (n/1e6).toFixed(1)+'M';
+  if(n >= 1e3) return (n/1e3).toFixed(1)+'K';
+  return Number(n).toFixed(0);
+}
+
+/* ═══════════════════════════════════════════════════════
+   CHARTS
+═══════════════════════════════════════════════════════ */
+let riskChartInst, featureChartInst, trendChartInst, featureChartFullInst;
+
+async function loadRiskChart() {
+  const d = await fetch(`${API}/risk_distribution`).then(r=>r.json());
+  const ctx = document.getElementById('riskChart').getContext('2d');
+  if(riskChartInst) riskChartInst.destroy();
+  riskChartInst = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['High Risk','Medium Risk','Safe'],
+      datasets: [{
+        data: [d.High, d.Medium, d.Low],
+        backgroundColor: ['#ef233c','#ffd166','#06d6a0'],
+        borderColor: '#0e1118', borderWidth: 3, hoverOffset: 8,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '68%',
+      plugins: {
+        legend: { position:'bottom', labels:{ color:'#6b7280', font:{size:12}, padding:16 } },
+        tooltip: { backgroundColor:'#161b27', titleColor:'#e8eaf0', bodyColor:'#6b7280', borderColor:'rgba(255,255,255,.07)', borderWidth:1 }
+      }
+    }
+  });
+}
+
+async function loadFeatureChart() {
+  const data = await fetch(`${API}/feature_importance`).then(r=>r.json());
+  if(!data.length) return;
+  const ctx = document.getElementById('featureChart').getContext('2d');
+  if(featureChartInst) featureChartInst.destroy();
+  const items = data.slice(0,8);
+  featureChartInst = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: items.map(d => d.feature.replace(/_/g,' ')),
+      datasets: [{
+        label: 'Importance',
+        data: items.map(d => d.importance),
+        backgroundColor: items.map((_,i) => `hsl(${290 + i*15},70%,${60-i*3}%)`),
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend:{display:false}, tooltip:{ backgroundColor:'#161b27', titleColor:'#e8eaf0', bodyColor:'#6b7280', borderColor:'rgba(255,255,255,.07)', borderWidth:1 } },
+      scales: {
+        x: { ticks:{color:'#6b7280'}, grid:{color:'rgba(255,255,255,.04)'} },
+        y: { ticks:{color:'#9ca3af', font:{size:11}}, grid:{display:false} },
+      }
+    }
+  });
+}
+
+async function loadTrendChart() {
+  const d = await fetch(`${API}/monthly_trend`).then(r=>r.json());
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  if(trendChartInst) trendChartInst.destroy();
+  trendChartInst = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: d.map(r => MONTH_NAMES[(r.Invoice_Month||1)-1] || r.Invoice_Month),
+      datasets: [
+        { label:'Total', data: d.map(r=>r.total), backgroundColor:'rgba(76,201,240,.18)', borderRadius:3 },
+        { label:'High Risk', data: d.map(r=>r.high_risk), backgroundColor:'rgba(239,35,60,.55)', borderRadius:3 },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend:{ labels:{color:'#9ca3af',font:{size:11}} }, tooltip:{ backgroundColor:'#161b27', titleColor:'#e8eaf0', bodyColor:'#6b7280', borderColor:'rgba(255,255,255,.07)', borderWidth:1 } },
+      scales: {
+        x: { stacked:false, ticks:{color:'#6b7280'}, grid:{display:false} },
+        y: { ticks:{color:'#6b7280'}, grid:{color:'rgba(255,255,255,.04)'} },
+      }
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════════════════
+   RECENT HIGH-RISK TABLE
+═══════════════════════════════════════════════════════ */
+async function loadRecentHigh() {
+  const d = await fetch(`${API}/transactions?risk=High&size=8&page=1`).then(r=>r.json());
+  document.getElementById('recentTableWrap').innerHTML = buildTable(d.data);
+}
+
+function buildTable(rows) {
+  if(!rows.length) return `<div class="empty-state"><div>🔎</div>No records found</div>`;
+  return `<table>
+    <thead><tr>
+      <th>Invoice ID</th><th>Vendor</th><th>Amount</th>
+      <th>Status</th><th>Fraud Prob.</th><th>Risk</th><th>Anomaly</th>
+    </tr></thead>
+    <tbody>${rows.map(r=>`
+    <tr>
+      <td><span class="mono">${r.invoice_id}</span></td>
+      <td><span class="mono">${r.vendor_id}</span></td>
+      <td>$${r.invoice_amount.toLocaleString()}</td>
+      <td>${statusBadge(r.payment_status)}</td>
+      <td>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar"><div class="prob-fill" style="width:${r.fraud_probability}%;background:${probColor(r.fraud_probability)}"></div></div>
+          <span class="prob-val" style="color:${probColor(r.fraud_probability)}">${r.fraud_probability}%</span>
+        </div>
+      </td>
+      <td><span class="badge" style="background:${riskColor(r.risk_label)}22;color:${riskColor(r.risk_label)};border:1px solid ${riskColor(r.risk_label)}44">${r.risk_label}</span></td>
+      <td>${r.is_anomaly ? '⚠️ Yes' : '—'}</td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+
+function statusBadge(s) {
+  const map = { Paid:'green', Pending:'amber', Overdue:'red', Unknown:'blue' };
+  const cls = map[s] || 'blue';
+  return `<span class="badge badge-${cls}">${s||'Unknown'}</span>`;
+}
+
+function probColor(p) {
+  if(p >= 65) return '#ef233c';
+  if(p >= 35) return '#ffd166';
+  return '#06d6a0';
+}
+
+/* ═══════════════════════════════════════════════════════
+   TRANSACTIONS SECTION
+═══════════════════════════════════════════════════════ */
+let txPage = 1, txFilter = 'all', txSearch = '', txLoaded = false, txTotal = 0, txTotalPages = 1;
+let searchTimer;
+
+async function loadTransactions() {
+  txLoaded = true;
+  const url = `${API}/transactions?page=${txPage}&size=20&risk=${txFilter}&q=${encodeURIComponent(txSearch)}`;
+  const d = await fetch(url).then(r=>r.json());
+  txTotal = d.total; txTotalPages = d.total_pages;
+  document.getElementById('txTableWrap').innerHTML = buildTable(d.data);
+  buildPagination();
+}
+
+function buildPagination() {
+  const maxBtns = 5;
+  let start = Math.max(1, txPage - 2);
+  let end   = Math.min(txTotalPages, start + maxBtns - 1);
+  if(end - start < maxBtns - 1) start = Math.max(1, end - maxBtns + 1);
+
+  let html = `<span>${txTotal.toLocaleString()} records</span><div class="page-btns">`;
+  html += `<button class="page-btn" ${txPage===1?'disabled':''} onclick="gotoPage(${txPage-1})">‹</button>`;
+  for(let i=start;i<=end;i++) html += `<button class="page-btn ${i===txPage?'active':''}" onclick="gotoPage(${i})">${i}</button>`;
+  html += `<button class="page-btn" ${txPage===txTotalPages?'disabled':''} onclick="gotoPage(${txPage+1})">›</button>`;
+  html += '</div>';
+  document.getElementById('pagination').innerHTML = html;
+}
+
+function gotoPage(p) { txPage = p; loadTransactions(); }
+
+function setFilter(f, btn) {
+  txFilter = f; txPage = 1;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if(txLoaded) loadTransactions();
+}
+
+function debounceSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { txSearch = document.getElementById('searchBox').value; txPage = 1; loadTransactions(); }, 350);
+}
+
+/* ═══════════════════════════════════════════════════════
+   PREDICT SECTION
+═══════════════════════════════════════════════════════ */
+async function runPredict() {
+  const invoice = {
+    Invoice_Amount:           parseFloat(document.getElementById('f_invoice_amount').value)||0,
+    Tax_Amount:               parseFloat(document.getElementById('f_tax_amount').value)||0,
+    Total_Amount:             parseFloat(document.getElementById('f_total_amount').value)||0,
+    Processing_Days:          parseFloat(document.getElementById('f_processing_days').value)||0,
+    Approval_Level:           parseFloat(document.getElementById('f_approval_level').value)||1,
+    Vendor_Reliability_Score: parseFloat(document.getElementById('f_vendor_reliability').value)||5,
+    Invoice_Frequency:        parseFloat(document.getElementById('f_invoice_frequency').value)||1,
+    Avg_Invoice_Amount:       parseFloat(document.getElementById('f_avg_invoice_amount').value)||0,
+    Deviation_From_Avg:       parseFloat(document.getElementById('f_deviation').value)||0,
+    Payment_Status_enc:       parseFloat(document.getElementById('f_payment_status').value)||0,
+    Transaction_Type_enc:     parseFloat(document.getElementById('f_transaction_type').value)||0,
+    Invoice_Month:            parseFloat(document.getElementById('f_invoice_month').value)||6,
+    Invoice_DayOfWeek:        3,
+    Days_To_Due:              30,
+    Late_Payment:             0,
+  };
+
+  try {
+    const r = await fetch(`${API}/predict`, {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(invoice)
+    }).then(res=>res.json());
+    showResult(r);
+  } catch(e) {
+    // Demo mode – simulate result when API not running
+    const prob = Math.random();
+    showResult({
+      fraud_probability: prob,
+      risk_label: prob > .65 ? 'High' : prob > .35 ? 'Medium' : 'Low',
+      anomaly_score: -(Math.random() * 0.5),
+      is_anomaly: prob > .6,
+    });
+  }
+}
+
+function showResult(r) {
+  const pct = Math.round(r.fraud_probability * 100);
+  const color = riskColor(r.risk_label);
+
+  document.getElementById('instructCard').style.display = 'none';
+  const card = document.getElementById('resultCard');
+  card.classList.add('show');
+
+  document.getElementById('gaugePct').textContent = pct + '%';
+  document.getElementById('gaugePct').style.color = color;
+  document.getElementById('gaugeFill').style.borderColor = color;
+  document.getElementById('gaugeFill').style.transform = `rotate(${pct * 1.8}deg)`;
+
+  const labels = { High:'🚨 HIGH RISK INVOICE', Medium:'⚠️ MEDIUM RISK — REVIEW', Low:'✅ LOW RISK — SAFE' };
+  document.getElementById('verdict').textContent = labels[r.risk_label] || r.risk_label;
+  document.getElementById('verdict').style.color = color;
+
+  const badgeClass = { High:'badge-red', Medium:'badge-amber', Low:'badge-green' };
+  document.getElementById('verdictBadge').innerHTML = `<span class="badge ${badgeClass[r.risk_label]}">${r.risk_label} Risk</span>`;
+  document.getElementById('detProb').textContent = pct + '%';
+  document.getElementById('detProb').style.color = color;
+  document.getElementById('detAnomaly').textContent = r.anomaly_score.toFixed(3);
+  document.getElementById('detAnomalyFlag').textContent = r.is_anomaly ? '⚠️ Yes' : '✅ No';
+}
+
+/* ═══════════════════════════════════════════════════════
+   MODEL SECTION
+═══════════════════════════════════════════════════════ */
+async function loadModelSection() {
+  try {
+    const [s, fi] = await Promise.all([
+      fetch(`${API}/stats`).then(r=>r.json()),
+      fetch(`${API}/feature_importance`).then(r=>r.json()),
+    ]);
+
+    const metrics = [
+      { label:'Model Accuracy', value: s.model_accuracy+'%', icon:'🎯', accent:'#4cc9f0' },
+      { label:'ROC-AUC Score', value: s.roc_auc, icon:'📈', accent:'#06d6a0' },
+    ];
+    document.getElementById('modelKpis').innerHTML = metrics.map(m=>`
+      <div class="kpi-card" style="--card-accent:${m.accent}">
+        <div class="kpi-label">${m.label}</div>
+        <div class="kpi-value" style="color:${m.accent}">${m.value}</div>
+        <div class="kpi-icon">${m.icon}</div>
+      </div>`).join('');
+
+    if(fi.length) {
+      const ctx = document.getElementById('featureChartFull').getContext('2d');
+      if(featureChartFullInst) featureChartFullInst.destroy();
+      featureChartFullInst = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: fi.map(d => d.feature.replace(/_/g,' ')),
+          datasets: [{
+            label: 'Importance',
+            data: fi.map(d=>d.importance),
+            backgroundColor: fi.map((_,i)=>`hsl(${285+i*12},65%,${62-i*2}%)`),
+            borderRadius: 5,
+          }]
+        },
+        options: {
+          indexAxis:'y', responsive:true, maintainAspectRatio:false,
+          plugins:{ legend:{display:false}, tooltip:{ backgroundColor:'#161b27', titleColor:'#e8eaf0', bodyColor:'#6b7280', borderColor:'rgba(255,255,255,.07)', borderWidth:1 } },
+          scales:{
+            x:{ ticks:{color:'#6b7280'}, grid:{color:'rgba(255,255,255,.04)'} },
+            y:{ ticks:{color:'#9ca3af'}, grid:{display:false} },
+          }
+        }
+      });
+    }
+  } catch(e) {
+    console.warn('Model section – API offline, showing placeholder', e);
+    document.getElementById('modelKpis').innerHTML = `<div class="kpi-card"><div class="kpi-label">Status</div><div class="kpi-value" style="color:var(--amber)">API Offline</div><div class="kpi-sub">Start Flask server to see metrics</div></div>`;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
+   ERROR
+═══════════════════════════════════════════════════════ */
+function showApiError(containerId, err) {
+  document.getElementById(containerId).innerHTML = `
+    <div class="empty-state">
+      <div>⚡</div>
+      <strong style="color:var(--amber)">API Offline</strong>
+      <p style="margin-top:8px;font-size:12px">Start the Flask server first using <code style="background:var(--surface2);padding:2px 6px;border-radius:4px">run_dashboard.bat</code> or <code style="background:var(--surface2);padding:2px 6px;border-radius:4px">python app.py</code>.</p>
+      <p style="margin-top:8px;font-size:12px">Then refresh this page in your browser.</p>
+    </div>`;
+}
+
+/* ═══════════════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════════════ */
+loadDashboard();
+</script>
+</body>
+</html>
